@@ -45,3 +45,17 @@ Append-only log of decisions binding across all 4 team members and their AI agen
 - **Status:** Active (Supersedes WebSocket `/ws/sessions/:id` in `Readme.md` § 8)
 - **Decision:** Replace bidirectional WebSockets with Server-Sent Events (`GET /api/sessions/:id/stream`) for streaming real-time phase and agent updates to the Next.js frontend.
 - **Rationale:** Real-time execution updates are server-to-client only; SSE reduces backend connection and deployment overhead while preserving live streaming.
+
+## DEC-007: Individual Developer Branch Workflow (Supersedes `DEC-002`)
+- **Date:** 2026-12-01
+- **Decided By:** Mohan / Team Workflow Update
+- **Status:** Active (Supersedes `DEC-002`)
+- **Decision:** Work on assigned developer branches (e.g., `mohan`, `harshitha`, `prasad`) and integrate into `main` once verified, always confirming `git branch --show-current` before editing.
+- **Rationale:** Isolates active database/backend setup on `mohan` before merging into `main`.
+
+## DEC-008: Prisma + `@prisma/adapter-neon` (`ws`) and Database-Only 5-Table Schema
+- **Date:** 2026-12-01
+- **Decided By:** Mohan
+- **Status:** Active
+- **Decision:** Implement the Neon PostgreSQL schema in `backend/prisma/schema.prisma` with strictly the 5 core tables (`debate_sessions`, `debate_rounds`, `agent_outputs`, `verified_attacks`, `benchmark_runs` — no user/auth/login tables), and connect `backend/src/db/client.ts` to `DATABASE_URL` via `@prisma/adapter-neon` + `@neondatabase/serverless` + `ws` (keeping `DATABASE_URL_UNPOOLED` for direct DDL/migrations).
+- **Rationale:** Prisma's default Rust TCP engine hit `P1001` / pool timeouts against Neon port `5432` in this network environment, whereas Neon's serverless WebSocket driver (`@neondatabase/serverless` + `ws` over `443`) and direct `psql` DDL work reliably and cleanly.

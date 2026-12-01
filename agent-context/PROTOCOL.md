@@ -24,10 +24,9 @@ agent-context/
 1. **No Local LLMs (Cloud Models Only):**
    - Do **not** install, configure, write code for, or suggest Ollama or any local LLM runtime.
    - All LLM integrations must target cloud-based providers (e.g., Google Gemini API, Groq, OpenRouter), paired with Redis caching / deterministic mocks where needed to conserve API quota.
-2. **`main` Branch Only:**
-   - All work must happen directly on `main`.
-   - Always pull latest `main` before starting work and before pushing (`git pull --rebase origin main`).
-   - Do not create feature branches or use legacy team branches (`harshitha`, `mohan`, `prasad`).
+2. **Developer Branch Discipline:**
+   - Work on your assigned developer branch (e.g., `mohan` for Mohan's database work) or `main` only as instructed by the team; always verify `git branch --show-current` before making changes.
+   - Pull latest changes before starting work and before pushing.
 3. **Secrets Hygiene:**
    - Never commit API keys, tokens, or `.env` files. Document required variables in `.env.example` and `ARCHITECTURE.md`.
 4. **Honesty in Documentation:**

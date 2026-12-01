@@ -4,15 +4,30 @@
 
 ---
 
-## 1. Current Repository State (Implemented)
+## 1. Current Repository State (Implemented on `mohan`)
 
-No application source code, packages, or runtime configs exist yet. Current files in `main`:
+Neon PostgreSQL setup, Prisma schema, and the database client are implemented and live-verified on the `mohan` branch (no auth/login tables, no application API routes or frontend yet):
 
 ```text
 MultiAgent-AI-Solutions/
 ├── AGENTS.md                  # Root pointer instructing all AI agents to follow agent-context/PROTOCOL.md
 ├── ProjectStructure.md        # Updated cloud-only architecture, Neon + SSE stack, & 4-member work division
-├── Readme.md                  # Initial project specification & 5-week roadmap (commit 33ac175)
+├── Readme.md                  # Project specification, updated cloud-only & Neon DB status
+├── .gitignore                 # Ignores .env, .env.local, .neon, node_modules/, dist/, etc.
+├── .env.example               # Blank placeholders for Neon, Cloud LLM API keys, and Redis
+├── neon.ts                    # Neon IaC config (Postgres branch policy; auth: false)
+├── package.json               # Root Neon config deps + build / db:* proxy scripts
+├── skills-lock.json           # Installed Neon agent skills manifest
+├── backend/
+│   ├── package.json           # Prisma, @prisma/client, @neondatabase/serverless, @prisma/adapter-neon, ws, dotenv, TypeScript
+│   ├── tsconfig.json
+│   ├── prisma/
+│   │   ├── schema.prisma      # 5 core tables (debate_sessions, debate_rounds, agent_outputs, verified_attacks, benchmark_runs)
+│   │   └── migrations/
+│   │       └── 0001_init/migration.sql
+│   └── src/db/
+│       ├── client.ts          # Singleton PrismaClient wired to DATABASE_URL via PrismaNeon + ws
+│       └── verify.ts          # Live Neon schema/constraints + write -> read -> cascade-delete check
 └── agent-context/
     ├── PROTOCOL.md            # Mandatory read/update protocol for all team agents
     ├── STATE.md               # Live project status, completed work, and backlog
@@ -20,6 +35,14 @@ MultiAgent-AI-Solutions/
     ├── DECISIONS.md           # Architectural & process decision log
     └── handoffs/              # Per-task handoff records (YYYY-MM-DD-<dev>-<topic>.md)
 ```
+
+### Implemented Database Schema (Neon `neondb`, branch `production`, Postgres 18)
+Database-only scope (zero auth/login/session-auth tables):
+1. `debate_sessions` (`id` UUID PK, `problem_statement`, `status` `SessionStatus`, `final_verdict`, `final_survival_score`, `total_rounds`, `created_at`, `updated_at`)
+2. `debate_rounds` (`id` UUID PK, `session_id` FK cascade, `round_number`, `injected_constraints` JSONB `[]`, `survival_score`, `verdict`, `created_at`; unique `(session_id, round_number)`)
+3. `agent_outputs` (`id` UUID PK, `round_id` FK cascade, `agent_role` `AgentRole`, `model_provider`, `model_name`, `output_json` JSONB, `tokens_used`, `cached`, `created_at`; unique `(round_id, agent_role)`)
+4. `verified_attacks` (`id` UUID PK, `round_id` FK cascade, `agent_output_id` FK cascade, `attack_code`, `category`, `severity` `AttackSeverity`, `description`, `is_valid`, `step_reasoning`, `penalty_applied`, `created_at`)
+5. `benchmark_runs` (`id` UUID PK, `dataset_name`, `method_name`, `cedr`, `frr`, `refusal_precision`, `accuracy`, `avg_tokens`, `metadata` JSONB, `created_at`)
 
 ---
 
@@ -115,5 +138,13 @@ MultiAgent-AI-Solutions/
 
 ## 6. Build, Test, and Run Commands
 
-*No application code or package manifests (`package.json`, `requirements.txt`, `docker-compose.yml`) exist yet.*
-As soon as any service or test suite is scaffolded, document its exact setup, environment variables, dev server, build, and test commands here.
+From project root (with `.env.local` populated via `npx neon@latest deploy` or `npx neon@latest env pull`):
+
+```bash
+npm run db:generate   # Generate Prisma Client into backend/node_modules/@prisma/client
+npm run db:push       # Push Prisma schema to Neon using DATABASE_URL_UNPOOLED (or apply migration.sql via psql)
+npm run build         # Compile backend TypeScript (backend/tsconfig.json -> backend/dist)
+npm run db:verify     # Run live Neon Postgres health, schema/constraint, and write->read->cascade-delete test
+```
+
+> **Note on Neon Connectivity:** `backend/src/db/client.ts` uses `@prisma/adapter-neon` with `@neondatabase/serverless` and `ws` over WebSocket (port `443`) wired to `DATABASE_URL`. Direct schema migrations (`DATABASE_URL_UNPOOLED`) can also be applied via `psql "$DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 -f backend/prisma/migrations/0001_init/migration.sql`.

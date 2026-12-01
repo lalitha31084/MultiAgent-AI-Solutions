@@ -1,0 +1,123 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
+}
+
+enum SessionStatus {
+  RUNNING
+  APPROVED
+  RE_DEBATE
+  ABSTENTION
+  FAILED
+}
+
+enum AgentRole {
+  ARCHITECT
+  CRITIC
+  RED_TEAM
+  VERIFIER
+}
+
+enum AttackSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+model DebateSession {
+  id                 String        @id @default(uuid()) @db.Uuid
+  problemStatement   String        @map("problem_statement") @db.Text
+  status             SessionStatus @default(RUNNING)
+  finalVerdict       String?       @map("final_verdict") @db.Text
+  finalSurvivalScore Float?        @map("final_survival_score")
+  totalRounds        Int           @default(0) @map("total_rounds")
+  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  rounds DebateRound[]
+
+  @@index([status, createdAt(sort: Desc)])
+  @@map("debate_sessions")
+}
+
+model DebateRound {
+  id                  String   @id @default(uuid()) @db.Uuid
+  sessionId           String   @map("session_id") @db.Uuid
+  roundNumber         Int      @map("round_number")
+  injectedConstraints Json     @default("[]") @map("injected_constraints") @db.JsonB
+  survivalScore       Float?   @map("survival_score")
+  verdict             String?  @db.Text
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  session         DebateSession    @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  agentOutputs    AgentOutput[]
+  verifiedAttacks VerifiedAttack[]
+
+  @@unique([sessionId, roundNumber])
+  @@index([sessionId])
+  @@map("debate_rounds")
+}
+
+model AgentOutput {
+  id            String    @id @default(uuid()) @db.Uuid
+  roundId       String    @map("round_id") @db.Uuid
+  agentRole     AgentRole @map("agent_role")
+  modelProvider String    @map("model_provider") @db.Text
+  modelName     String    @map("model_name") @db.Text
+  outputJson    Json      @map("output_json") @db.JsonB
+  tokensUsed    Int       @default(0) @map("tokens_used")
+  cached        Boolean   @default(false)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  round           DebateRound      @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  verifiedAttacks VerifiedAttack[]
+
+  @@unique([roundId, agentRole])
+  @@index([roundId])
+  @@map("agent_outputs")
+}
+
+model VerifiedAttack {
+  id             String         @id @default(uuid()) @db.Uuid
+  roundId        String         @map("round_id") @db.Uuid
+  agentOutputId  String         @map("agent_output_id") @db.Uuid
+  attackCode     String         @map("attack_code") @db.Text
+  category       String         @db.Text
+  severity       AttackSeverity
+  description    String         @db.Text
+  isValid        Boolean        @default(false) @map("is_valid")
+  stepReasoning  String         @map("step_reasoning") @db.Text
+  penaltyApplied Float          @default(0) @map("penalty_applied")
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  round       DebateRound @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  agentOutput AgentOutput @relation(fields: [agentOutputId], references: [id], onDelete: Cascade)
+
+  @@index([roundId, isValid])
+  @@index([agentOutputId])
+  @@index([severity])
+  @@map("verified_attacks")
+}
+
+model BenchmarkRun {
+  id               String   @id @default(uuid()) @db.Uuid
+  datasetName      String   @map("dataset_name") @db.Text
+  methodName       String   @map("method_name") @db.Text
+  cedr             Float
+  frr              Float
+  refusalPrecision Float    @map("refusal_precision")
+  accuracy         Float
+  avgTokens        Int      @map("avg_tokens")
+  metadata         Json?    @db.JsonB
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([datasetName, methodName])
+  @@index([createdAt(sort: Desc)])
+  @@map("benchmark_runs")
+}

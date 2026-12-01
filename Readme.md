@@ -24,8 +24,7 @@ The system can approve reliable solutions, trigger additional debate when necess
 - Develop an optimized four-agent architecture for adversarial problem-solving.
 - Preserve role separation between solution generation, criticism, adversarial falsification, and independent verification.
 - Reduce API calls and token consumption.
-- Implement a unified LLM gateway with primary and fallback providers.
-- Support local development using Ollama.
+- Implement a unified cloud LLM gateway with primary and fallback providers (`LLM_MODE=cloud`, cloud APIs only).
 - Implement Redis-based response caching and replay.
 - Use BullMQ for rate limiting, job queues, and retry management.
 - Implement deterministic Survival Score calculation.
@@ -136,14 +135,13 @@ The Survival Score and decision rules are implemented deterministically in TypeS
 | Animations | Framer Motion |
 | Backend | Node.js, TypeScript |
 | Agent Orchestration | Custom execution graph |
-| LLM Providers | Google Gemini API, Groq, OpenRouter |
-| Local LLM | Ollama |
+| LLM Providers | Google Gemini API, Groq, OpenRouter (cloud-only; no local LLMs) |
 | Queue Management | Redis, BullMQ |
-| Database | PostgreSQL |
-| ORM | Prisma |
+| Database | Neon Serverless PostgreSQL |
+| ORM & Driver | Prisma + `@prisma/adapter-neon` (`@neondatabase/serverless`) |
 | Analytics | Chart.js, Plotly WebGL |
 | Benchmarking | Python |
-| Communication | REST API, WebSocket / SSE |
+| Communication | REST API, Server-Sent Events (SSE) |
 
 ## 6. API Quota Optimization Strategy
 
@@ -156,11 +154,9 @@ The project uses a six-layer quota protection architecture.
 - Automatically switch providers when the primary provider returns HTTP 429.
 - Differentiate agents through system prompts, temperature settings, and JSON schemas.
 
-### 6.2 Local Development Mode
-- Use Ollama for local development.
-- Support models such as `llama3.1:8b` and `qwen2.5:7b`.
-- Configure `LLM_MODE=local` or `LLM_MODE=cloud`.
-- Use cloud providers for final accuracy benchmarking and demonstrations.
+### 6.2 Cloud-Only Execution Mode
+- Configure `LLM_MODE=cloud` across all environments (development, testing, benchmarking, and live demos).
+- Use cloud providers exclusively (e.g., Google Gemini API, Groq, OpenRouter) paired with Redis caching and replay fixtures instead of local LLMs.
 
 ### 6.3 Redis Response Caching
 - Hash agent role, problem statement, constraints, and round number.
@@ -195,8 +191,7 @@ The project is divided into two teams with two members each.
 #### Member 1: Orchestrator, Queue & API Optimization Lead
 
 Responsibilities:
-- Implement the unified LLM gateway.
-- Support local Ollama and cloud API modes.
+- Implement the unified cloud LLM gateway (`LLM_MODE=cloud`).
 - Implement automatic fallback provider switching.
 - Develop the Node.js and TypeScript orchestrator.
 - Implement pipeline state transitions.
@@ -319,9 +314,9 @@ The frontend should be developed against mock JSON events while the backend is b
 ## 9. Five-Week Implementation Roadmap
 
 ### Week 1: Foundation & Contracts
-- Backend infrastructure and database setup.
+- Backend infrastructure and Neon PostgreSQL database setup (`debate_sessions`, `debate_rounds`, `agent_outputs`, `verified_attacks`, `benchmark_runs`).
 - Redis/BullMQ configuration.
-- Ollama local mode.
+- Cloud LLM gateway configuration (`LLM_MODE=cloud`).
 - Four-agent prompts and JSON schemas.
 - Next.js frontend foundation.
 - Mock WebSocket client.
@@ -389,7 +384,7 @@ Datasets include subsets of MATH, GSM8K, ProcessBench, and MADBench.
 - Reduced agent count from eight to four.
 - Targeted reduction of 50–65% in API calls and token consumption, as projected in the architecture plan.
 - More efficient API quota utilization.
-- Reliable local development and cloud execution modes.
+- Reliable cloud-only execution modes with caching and failover.
 - Independent adversarial verification.
 - Deterministic solution scoring.
 - Formal abstention when reliable solutions cannot be established.
@@ -446,20 +441,23 @@ MultiAgent-AI-Solutions/
 
 ## 13. Git Branch Strategy
 
-The repository uses a main integration branch and three working branches.
+The repository uses `main` as the integration branch alongside individual developer branches (`mohan`, `harshitha`, `prasad`, and `main`). Active Neon database setup and schema work is currently on the `mohan` branch before integration into `main`.
 
-| Branch | Responsibility |
-|---|---|
-| `main` | Project integration and stable version |
-| `backend` | Backend, orchestrator, queues, and API |
-| `ai-agents` | Agent prompts, verification, scoring, and benchmarking |
-| `frontend` | Frontend, dashboard, analytics, and UI integration |
+## 14. Current Database Setup (Verified on Neon)
 
-All members should work on their assigned branch and submit Pull Requests to `main` after testing and review.
+- **Provider & ORM:** Neon Serverless PostgreSQL (`neondb`, branch `production`, Postgres 18) with Prisma ORM (`backend/prisma/schema.prisma`) and `@prisma/adapter-neon` (`@neondatabase/serverless` + `ws`) wired in `backend/src/db/client.ts`.
+- **Scope:** Database-only tables for the 4-agent adversarial system (no user/login/auth tables):
+  - `debate_sessions`
+  - `debate_rounds` (unique `(session_id, round_number)`, `ON DELETE CASCADE`)
+  - `agent_outputs` (unique `(round_id, agent_role)`, `ON DELETE CASCADE`)
+  - `verified_attacks` (foreign keys to `debate_rounds` and `agent_outputs`, `ON DELETE CASCADE`)
+  - `benchmark_runs`
+- **Verification:** `npm run build` (`tsc`) and `npm run db:verify` (`backend/src/db/verify.ts`) passed against live Neon PostgreSQL (schema/constraints check + live write/read/cascade-delete check).
+- **Environment Safety:** `.env` and `.env.local` are gitignored via `.gitignore`; use `.env.example` as the safe placeholder template.
 
-## 14. Development Guidelines
+## 15. Development Guidelines
 
-- Follow the agreed API and WebSocket contracts.
+- Follow the agreed API and SSE contracts (`GET /api/sessions/:id/stream`).
 - Use structured JSON for communication between agents.
 - Never expose API keys or secrets in GitHub.
 - Keep credentials in environment variables.
@@ -470,7 +468,7 @@ All members should work on their assigned branch and submit Pull Requests to `ma
 - Maintain clear commit messages.
 - Keep benchmark results reproducible and distinguish measured results from projected targets.
 
-## 15. Project Summary
+## 16. Project Summary
 
 The Multi-Agent Adversarial Problem-Solving System combines multi-agent reasoning, adversarial attacks, process verification, and selective abstention into an optimized architecture.
 
